@@ -263,11 +263,11 @@ else
         parse_volid "$volid"
 
         if [ -n "$INCLUDE_IDS" ]; then
-            if [[ "$INCLUDE_IDS" =~ "$PARSED_ID" ]]; then
+            if [[ " $INCLUDE_IDS " == *" $PARSED_ID "* ]]; then
                 SELECTED_VOLIDS+=("$volid")
             fi
         else
-            if [[ "$EXCLUDE_IDS" =~ "$PARSED_ID" ]]; then
+            if [[ " $EXCLUDE_IDS " == *" $PARSED_ID "* ]]; then
                 echo -e "${C_YELLOW}[SKIP] Skipping $PARSED_TYPE $PARSED_ID (exclude list)${C_RESET}"
                 continue
             fi
