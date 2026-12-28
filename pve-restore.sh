@@ -23,7 +23,7 @@ EXCLUDE_NAME_PATTERN="vault"
 # Load system-wide local configuration override if present (before parsing CLI args)
 CONFIG_FILE="/etc/pve-restore.conf"
 if [ -f "$CONFIG_FILE" ]; then
-    # shellcheck source=/dev/null
+    # shellcheck disable=SC1090
     source "$CONFIG_FILE"
 fi
 # =====================
