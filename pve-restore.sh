@@ -263,11 +263,11 @@ else
         parse_volid "$volid"
 
         if [ -n "$INCLUDE_IDS" ]; then
-            if [[ " $INCLUDE_IDS " =~ "$PARSED_ID" ]]; then
+            if [[ "$INCLUDE_IDS" =~ "$PARSED_ID" ]]; then
                 SELECTED_VOLIDS+=("$volid")
             fi
         else
-            if [[ " $EXCLUDE_IDS " =~ "$PARSED_ID" ]]; then
+            if [[ "$EXCLUDE_IDS" =~ "$PARSED_ID" ]]; then
                 echo -e "${C_YELLOW}[SKIP] Skipping $PARSED_TYPE $PARSED_ID (exclude list)${C_RESET}"
                 continue
             fi
@@ -320,7 +320,7 @@ for volid in "${SELECTED_VOLIDS[@]}"; do
             if qm status "$id" 2>/dev/null | grep -q "running"; then
                 echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would stop running VM $id: ${C_GRAY}qm stop $id${C_RESET}"
             fi
-            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_YELLOW}qmrestore \"$volid\" \"$id\" --storage "$TARGET_STORAGE" --force${C_RESET}"
+            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_YELLOW}qmrestore \"$volid\" \"$id\" --storage \"$TARGET_STORAGE\" --force${C_RESET}"
             echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_YELLOW}qm set \"$id\" --onboot 0${C_RESET}"
             echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would eject CD-ROM media & check CPU compatibility against '${HOST_VENDOR:-Unknown}'"
             continue
