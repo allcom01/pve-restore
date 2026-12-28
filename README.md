@@ -1,5 +1,6 @@
 # Proxmox VE – Automated PBS Restore (`pve-restore.sh`)
-![ShellCheck](https://github.com/allcom01/pve-restore/actions/workflows/lint.yml/badge.svg)
+
+[![Lint Shell Scripts](https://github.com/allcom01/pve-restore/actions/workflows/lint.yml/badge.svg)]
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 A lightweight Bash utility for **Proxmox VE (PVE)** to automatically restore the latest backups of QEMU/KVM virtual machines (`vm`) and LXC containers (`ct`) from a **Proxmox Backup Server (PBS)** storage.
