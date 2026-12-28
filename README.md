@@ -1,4 +1,6 @@
 # Proxmox VE – Automated PBS Restore (`pve-restore.sh`)
+![ShellCheck](https://github.com/allcom01/pve-restore/actions/workflows/lint.yml/badge.svg)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 A lightweight Bash utility for **Proxmox VE (PVE)** to automatically restore the latest backups of QEMU/KVM virtual machines (`vm`) and LXC containers (`ct`) from a **Proxmox Backup Server (PBS)** storage.
 
@@ -7,6 +9,8 @@ A lightweight Bash utility for **Proxmox VE (PVE)** to automatically restore the
 - **Latest Snapshot Selection:** Automatically picks the newest backup snapshot per VM/CT from the specified PBS storage (including its configured namespace in `/etc/pve/storage.cfg`).
 - **Flexible Selection Modes:**
   - **Interactive Menu (`-m`):** Lists all available guests with their local/PBS names and timestamps for manual selection.
+    include/exclude rules.
+  - **Flexible Storage Targeting**: Configure a default target storage via `/etc/pve-restore.conf` or override it on the fly via `-s` / `--storage`.
   - **Include Mode:** Pass specific VM/CT IDs via CLI arguments or `INCLUDE_IDS`.
   - **Exclude Mode:** Restore all guests except specified IDs (`EXCLUDE_IDS`) or regex name patterns (`EXCLUDE_NAME_PATTERN`).
 - **Dry-Run Support (`-d`):** Preview every command (`qmrestore`, `pct restore`, config updates) without modifying existing guests.
@@ -36,6 +40,12 @@ Download the script directly onto your Proxmox node and make it executable:
 ```bash
 wget -O /usr/local/bin/pve-restore.sh https://raw.githubusercontent.com/allcom01/pve-restore/main/pve-restore.sh 
 chmod +x /usr/local/bin/pve-restore.sh 
+
+*(Optional)* Copy the example configuration file to `/etc/pve-restore.conf` so your local settings persist across `git pull` updates:
+
+```bash
+cp pve-restore.conf.example /etc/pve-restore.conf
+nano /etc/pve-restore.conf
 ```
 
 Run it from anywhere:
@@ -45,7 +55,10 @@ pve-restore.sh -h
 
 ## Configuration
 
-Edit the top section of `pve-restore.sh` to adjust default values:
+Settings are applied in the following order (later overrides earlier):
+
+1. Built-in defaults at the top of `pve-restore.sh`
+2. `/etc/pve-restore.conf` (if present)
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
@@ -63,6 +76,7 @@ Usage: ./pve-restore.sh [OPTIONS] [ID1 ID2 ...]
 
 Options:
   -p, --pbs-storage <name> Specify PBS storage ID (default: pbs)
+  -s, --storage <name>     Specify target storage ID for restore (default: local-lvm)
   -m, --menu               Show interactive selection menu for backups
   -b, --batch              Run without confirmation prompt
   -d, --dry-run            Simulate restore workflow without making changes

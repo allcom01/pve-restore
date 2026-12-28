@@ -1,0 +1,21 @@
+# /etc/pve-restore.conf
+# System-wide local configuration overrides for pve-restore.sh
+# Values defined here override the script defaults and can still be overridden via CLI flags.
+
+# Proxmox Backup Server (PBS) storage ID (CLI override: -p / --pbs-storage)
+PBS_STORAGE="pbs"
+
+# Target Proxmox storage ID for restored VMs and LXC containers (CLI override: -s / --storage)
+TARGET_STORAGE="local-lvm"
+
+# Fallback CPU type if VM CPU vendor does not match the current host ("host" or "x86-64-v2-AES")
+FALLBACK_CPU="host"
+
+# 1. Include by IDs (takes precedence! Leave empty "" for all backups, or e.g. "105" / "105 108")
+INCLUDE_IDS=""
+
+# 2. Exclude by IDs (applies only when INCLUDE_IDS is empty and -m is not used)
+EXCLUDE_IDS="127 128 129 130 131"
+
+# 3. Exclude by guest name/note regex (applies only when INCLUDE_IDS is empty and -m is not used)
+EXCLUDE_NAME_PATTERN="vault"

@@ -4,9 +4,9 @@ umask 022
 # Ensure PATH includes sbin directories (important for cron, su, or restricted SSH environments)
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 
-# === CONFIGURATION ===
-PBS_STORAGE="pbs" # Default PBS storage ID (can be overridden via -p / --pbs-storage)
-TARGET_STORAGE="local-lvm"
+# === DEFAULT CONFIGURATION ===
+PBS_STORAGE="pbs"             # Default PBS storage ID (override via config or -p / --pbs-storage)
+TARGET_STORAGE="local-lvm"    # Default target storage ID (override via config or -s / --storage)
 
 # Fallback CPU type if VM CPU vendor does not match the current host ("host" or "x86-64-v2-AES")
 FALLBACK_CPU="host"
@@ -19,6 +19,13 @@ EXCLUDE_IDS="127 128 129 130 131"
 
 # 3. Exclude by guest name/note regex (applies only when INCLUDE_IDS is empty and -m is not used)
 EXCLUDE_NAME_PATTERN="vault"
+
+# Load system-wide local configuration override if present (before parsing CLI args)
+CONFIG_FILE="/etc/pve-restore.conf"
+if [ -f "$CONFIG_FILE" ]; then
+    # shellcheck source=/dev/null
+    source "$CONFIG_FILE"
+fi
 # =====================
 
 # === PARSE ARGUMENTS ===
@@ -50,11 +57,21 @@ while [[ $# -gt 0 ]]; do
                 exit 1
             fi
             ;;
+        -s|--storage)
+            if [ -n "$2" ] && [[ "$2" != -* ]]; then
+                TARGET_STORAGE="$2"
+                shift 2
+            else
+                echo "Error: Option $1 requires a target storage name." >&2
+                exit 1
+            fi
+            ;;
         -h|--help)
             echo "Usage: $0 [OPTIONS] [ID1 ID2 ...]"
             echo ""
             echo "Options:"
             echo "  -p, --pbs-storage <name> Specify PBS storage ID (default: pbs)"
+            echo "  -s, --storage <name>     Specify target storage ID for restore (default: $TARGET_STORAGE)"
             echo "  -m, --menu               Show interactive selection menu for backups"
             echo "  -b, --batch              Run without confirmation prompt"
             echo "  -d, --dry-run            Simulate restore workflow without making changes"
@@ -160,6 +177,7 @@ CFG_NAMESPACE=$(get_storage_cfg_namespace "$PBS_STORAGE")
 
 echo -e "${C_CYAN}[INFO]${C_RESET} Host CPU Vendor: ${C_BOLD}${HOST_VENDOR:-Unknown}${C_RESET}"
 echo -e "${C_CYAN}[INFO]${C_RESET} PBS Storage: ${C_BOLD}$PBS_STORAGE${C_RESET} (Namespace: ${C_BOLD}${CFG_NAMESPACE:-Root (/)}${C_RESET})"
+echo -e "${C_CYAN}[INFO]${C_RESET} Target Storage: ${C_BOLD}$TARGET_STORAGE${C_RESET}"
 
 # Read VolID and backup note (skip columns 1 to 5; remainder is the note including spaces)
 RAW_LIST=$(pvesm list "$PBS_STORAGE" --content backup | awk 'NR>1 {
@@ -245,11 +263,11 @@ else
         parse_volid "$volid"
 
         if [ -n "$INCLUDE_IDS" ]; then
-            if [[ " $INCLUDE_IDS " == *" $PARSED_ID "* ]]; then
+            if [[ " $INCLUDE_IDS " =~ " $PARSED_ID " ]]; then
                 SELECTED_VOLIDS+=("$volid")
             fi
         else
-            if [[ " $EXCLUDE_IDS " == *" $PARSED_ID "* ]]; then
+            if [[ " $EXCLUDE_IDS " =~ " $PARSED_ID " ]]; then
                 echo -e "${C_YELLOW}[SKIP] Skipping $PARSED_TYPE $PARSED_ID (exclude list)${C_RESET}"
                 continue
             fi
@@ -302,8 +320,8 @@ for volid in "${SELECTED_VOLIDS[@]}"; do
             if qm status "$id" 2>/dev/null | grep -q "running"; then
                 echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would stop running VM $id: ${C_GRAY}qm stop $id${C_RESET}"
             fi
-            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_GRAY}qmrestore \"$volid\" \"$id\" --storage \"$TARGET_STORAGE\" --force${C_RESET}"
-            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_GRAY}qm set \"$id\" --onboot 0${C_RESET}"
+            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_YELLOW}qmrestore "$volid" "$id" --storage "$TARGET_STORAGE" --force${C_RESET}"
+            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_YELLOW}qm set "$id" --onboot 0${C_RESET}"
             echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would eject CD-ROM media & check CPU compatibility against '${HOST_VENDOR:-Unknown}'"
             continue
         fi
@@ -342,13 +360,13 @@ for volid in "${SELECTED_VOLIDS[@]}"; do
     elif [ "$type" = "ct" ]; then
         if [ "$DRY_RUN" = true ]; then
             if pct status "$id" >/dev/null 2>&1; then
-                echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would disable protection: ${C_GRAY}pct set \"$id\" -protection 0${C_RESET}"
+                echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would disable protection: ${C_GRAY}pct set "$id" -protection 0${C_RESET}"
                 if pct status "$id" 2>/dev/null | grep -q "running"; then
                     echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would stop running CT $id: ${C_GRAY}pct stop $id${C_RESET}"
                 fi
             fi
-            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_GRAY}pct restore \"$id\" \"$volid\" --storage \"$TARGET_STORAGE\" --force${C_RESET}"
-            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_GRAY}pct set \"$id\" -onboot 0${C_RESET} & ${C_GRAY}-protection 1${C_RESET}"
+            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_YELLOW}pct restore "$id" "$volid" --storage "$TARGET_STORAGE" --force${C_RESET}"
+            echo -e "  ${C_YELLOW}[DRY-RUN]${C_RESET} Would execute: ${C_YELLOW}pct set "$id" -onboot 0${C_RESET} & ${C_GRAY}-protection 1${C_RESET}"
             continue
         fi
 
