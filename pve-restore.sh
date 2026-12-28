@@ -7,6 +7,7 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$PATH"
 # === DEFAULT CONFIGURATION ===
 PBS_STORAGE="pbs"             # Default PBS storage ID (override via config or -p / --pbs-storage)
 TARGET_STORAGE="local-lvm"    # Default target storage ID (override via config or -s / --storage)
+ID_OFFSET=0                   # Optional offset added to restored guest IDs (override via config or -o / --id-offset)
 
 # Fallback CPU type if VM CPU vendor does not match the current host ("host" or "x86-64-v2-AES")
 FALLBACK_CPU="host"
@@ -66,12 +67,22 @@ while [[ $# -gt 0 ]]; do
                 exit 1
             fi
             ;;
+        -o|--id-offset)
+            if [ -n "$2" ] && [[ "$2" =~ ^[0-9]+$ ]]; then
+                ID_OFFSET="$2"
+                shift 2
+            else
+                echo "Error: Option $1 requires a non-negative integer offset." >&2
+                exit 1
+            fi
+            ;;
         -h|--help)
             echo "Usage: $0 [OPTIONS] [ID1 ID2 ...]"
             echo ""
             echo "Options:"
             echo "  -p, --pbs-storage <name> Specify PBS storage ID (default: pbs)"
             echo "  -s, --storage <name>     Specify target storage ID for restore (default: $TARGET_STORAGE)"
+            echo "  -o, --id-offset <num>    Add numeric offset to restored guest IDs (default: $ID_OFFSET)"
             echo "  -m, --menu               Show interactive selection menu for backups"
             echo "  -b, --batch              Run without confirmation prompt"
             echo "  -d, --dry-run            Simulate restore workflow without making changes"
@@ -84,6 +95,11 @@ while [[ $# -gt 0 ]]; do
             ;;
     esac
 done
+
+if ! [[ "$ID_OFFSET" =~ ^[0-9]+$ ]]; then
+    echo "Error: ID_OFFSET must be a non-negative integer (got '$ID_OFFSET')." >&2
+    exit 1
+fi
 
 if [ ${#CLI_IDS[@]} -gt 0 ]; then
     INCLUDE_IDS="${CLI_IDS[*]}"
@@ -171,6 +187,13 @@ if ! command -v pvesm >/dev/null 2>&1; then
     exit 1
 fi
 
+# Pre-flight check: Verify target storage exists and is active before touching any guests
+if ! pvesm status --storage "$TARGET_STORAGE" 2>/dev/null | awk 'NR>1 {print $3}' | grep -q "^active$"; then
+    echo -e "${C_RED}[ERROR] Target storage '$TARGET_STORAGE' does not exist or is not active on this host!${C_RESET}"
+    echo -e "${C_YELLOW}[HINT] Check available storages with 'pvesm status' or pass a valid storage via -s <name>.${C_RESET}"
+    exit 1
+fi
+
 # Detect current Proxmox host CPU vendor
 HOST_VENDOR=$(lscpu | awk -F: '/Vendor ID|Anbieterkennung/ {gsub(/^[ \t]+/, "", $2); print $2}')
 CFG_NAMESPACE=$(get_storage_cfg_namespace "$PBS_STORAGE")
@@ -178,6 +201,10 @@ CFG_NAMESPACE=$(get_storage_cfg_namespace "$PBS_STORAGE")
 echo -e "${C_CYAN}[INFO]${C_RESET} Host CPU Vendor: ${C_BOLD}${HOST_VENDOR:-Unknown}${C_RESET}"
 echo -e "${C_CYAN}[INFO]${C_RESET} PBS Storage: ${C_BOLD}$PBS_STORAGE${C_RESET} (Namespace: ${C_BOLD}${CFG_NAMESPACE:-Root (/)}${C_RESET})"
 echo -e "${C_CYAN}[INFO]${C_RESET} Target Storage: ${C_BOLD}$TARGET_STORAGE${C_RESET}"
+
+if [ "$ID_OFFSET" -gt 0 ]; then
+    echo -e "${C_CYAN}[INFO]${C_RESET} ID Offset: ${C_BOLD}+$ID_OFFSET${C_RESET}"
+fi
 
 # Read VolID and backup note (skip columns 1 to 5; remainder is the note including spaces)
 RAW_LIST=$(pvesm list "$PBS_STORAGE" --content backup | awk 'NR>1 {
@@ -285,10 +312,15 @@ fi
 echo -e "\n${C_BOLD}The following ${#SELECTED_VOLIDS[@]} guest(s) will be restored (Target: $TARGET_STORAGE | Source: $PBS_STORAGE):${C_RESET}"
 for volid in "${SELECTED_VOLIDS[@]}"; do
     parse_volid "$volid"
+    target_id=$((PARSED_ID + ID_OFFSET))
     backup_date=$(date -d "$PARSED_DATE" "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "$PARSED_DATE")
     pbs_note=$(echo "$LATEST_ENTRIES" | awk -F'|' -v v="$volid" '$1==v {print $2; exit}')
     guest_name=$(get_guest_name "$PARSED_TYPE" "$PARSED_ID" "$pbs_note")
-    echo -e "  - ${C_BOLD}${PARSED_TYPE^^} $PARSED_ID${C_RESET} (${C_GREEN}$guest_name${C_RESET} | Date: $backup_date)"
+    if [ "$target_id" != "$PARSED_ID" ]; then
+        echo -e "  - ${C_BOLD}${PARSED_TYPE^^} $PARSED_ID -> $target_id${C_RESET} (${C_GREEN}$guest_name${C_RESET} | Date: $backup_date)"
+    else
+        echo -e "  - ${C_BOLD}${PARSED_TYPE^^} $PARSED_ID${C_RESET} (${C_GREEN}$guest_name${C_RESET} | Date: $backup_date)"
+    fi
 done
 
 if [ "$DRY_RUN" = true ]; then
@@ -310,7 +342,8 @@ echo -e "${C_GRAY}----------------------------------------------------${C_RESET}
 for volid in "${SELECTED_VOLIDS[@]}"; do
     parse_volid "$volid"
     type="$PARSED_TYPE"
-    id="$PARSED_ID"
+    src_id="$PARSED_ID"
+    id=$((src_id + ID_OFFSET))
     backup_date=$(date -d "$PARSED_DATE" "+%Y-%m-%d %H:%M:%S" 2>/dev/null || echo "$PARSED_DATE")
 
     echo -e "\n${C_BLUE}>>> Starting restore for ${C_BOLD}${type^^} $id${C_RESET} ${C_YELLOW}($volid)${C_RESET} ${C_CYAN}(Date: $backup_date)${C_RESET}"

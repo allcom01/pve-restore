@@ -10,6 +10,10 @@ PBS_STORAGE="pbs"
 # Target Proxmox storage ID for restored VMs and LXC containers (CLI override: -s / --storage)
 TARGET_STORAGE="local-lvm"
 
+# Optional numeric offset added to restored guest IDs (can be overridden via -o / --id-offset)
+# Example: ID_OFFSET=10000 restores VM 105 as VM 1105 without overwriting the original guest
+ID_OFFSET=0
+
 # Fallback CPU type if VM CPU vendor does not match the current host ("host" or "x86-64-v2-AES")
 FALLBACK_CPU="host"
 

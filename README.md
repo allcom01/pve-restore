@@ -6,21 +6,19 @@ A lightweight Bash utility for **Proxmox VE (PVE)** to automatically restore the
 
 ## Features
 
-- **Latest Snapshot Selection:** Automatically picks the newest backup snapshot per VM/CT from the specified PBS storage (including its configured namespace in `/etc/pve/storage.cfg`).
-- **Flexible Selection Modes:**
-  - **Interactive Menu (`-m`):** Lists all available guests with their local/PBS names and timestamps for manual selection.
-    include/exclude rules.
-  - **Flexible Storage Targeting**: Configure a default target storage via `/etc/pve-restore.conf` or override it on the fly via `-s` / `--storage`.
-  - **Include Mode:** Pass specific VM/CT IDs via CLI arguments or `INCLUDE_IDS`.
-  - **Exclude Mode:** Restore all guests except specified IDs (`EXCLUDE_IDS`) or regex name patterns (`EXCLUDE_NAME_PATTERN`).
-- **Dry-Run Support (`-d`):** Preview every command (`qmrestore`, `pct restore`, config updates) without modifying existing guests.
-- **Batch Mode (`-b`):** Skip interactive confirmation prompts for automated disaster recovery or staging workflows.
-- **Post-Restore Safety & Hardware Checks:**
-  - Stops running target VMs/CTs (and temporarily removes CT protection) before overwriting.
-  - Disables `onboot` (autostart) on restored guests to prevent IP/service conflicts.
-  - Re-enables container `protection` after LXC restore.
-  - Ejects attached CD-ROM/ISO media from restored VMs.
-  - Detects cross-vendor CPU mismatches (e.g. AMD EPYC config on an Intel Xeon host or vice versa) and falls back to `FALLBACK_CPU`.
+- **Latest Snapshot Detection:** Automatically resolves the newest backup snapshot per VM/CT from your configured PBS storage (including nested namespaces).
+- **Flexible Target Storage (`-s` / `--storage`):** Restore guests directly onto a different target storage pool than the original backup configuration.
+- **Side-by-Side Restore via ID Offset (`-o` / `--id-offset`):** Add a numeric offset to restored guest IDs (e.g., `105` -> `10105`) to safely restore copies onto the same host without overwriting running originals.
+- **Pre-Flight Safety Validation:** Verifies that the target storage exists and is `active` on the host before stopping or modifying any existing guests.
+- **Interactive Menu & Batch Modes:** Pick guests via an interactive CLI menu (`-m`), pass specific IDs directly, or run unattended restores (`-b`) with include/exclude rules.
+- **Dry-Run Mode (`-d` / `--dry-run`):** Preview every `qmrestore` and `pct restore` command before touching any disks.
+- **Post-Restore Safety Checks:**
+  - Stops running target guests cleanly before overwriting.
+  - Disables `onboot` (`--onboot 0`) to prevent IP or service conflicts after restore.
+  - Ejects leftover CD-ROM/ISO media on VMs.
+  - Temporarily disables and re-enables LXC protection flags.
+  - Automatically adjusts VM CPU types (`FALLBACK_CPU`) when migrating between Intel and AMD hosts.
+- **Persistent Local Config:** Supports `/etc/pve-restore.conf` so local overrides survive `git pull` updates.
 
 ---
 ## Example Output
@@ -77,6 +75,7 @@ Usage: ./pve-restore.sh [OPTIONS] [ID1 ID2 ...]
 Options:
   -p, --pbs-storage <name> Specify PBS storage ID (default: pbs)
   -s, --storage <name>     Specify target storage ID for restore (default: local-lvm)
+  -o, --id-offset <num>    Add numeric offset to restored guest IDs (default: 0)
   -m, --menu               Show interactive selection menu for backups
   -b, --batch              Run without confirmation prompt
   -d, --dry-run            Simulate restore workflow without making changes
@@ -86,17 +85,24 @@ Options:
 ### Examples
 
 ```bash
-# Dry-run using storage 'pbs02-storage' with interactive menu
-./pve-restore.sh -p pbs02-storage -m -d
+**1. Interactive selection menu with dry-run preview:**
+```bash
+./pve-restore.sh -m -d
+```
 
-# Interactive restore from default storage ('pbs')
-./pve-restore.sh -m
+**2. Unattended batch restore onto a different storage pool:**
+```bash
+./pve-restore.sh -b -s local-zfs
+```
 
-# Restore specific IDs (101 and 105) from 'pbs02-storage'
-./pve-restore.sh -p pbs02-storage 101 105
+**3. Restore specific guests to another storage on the same host without overwriting originals (using ID offset):**
+```bash
+./pve-restore.sh -s nvme-pool -o 10000 105 108
+```
 
-# Unattended batch restore of all non-excluded guests
-./pve-restore.sh -p pbs02-storage -b
+**4. Restore from a secondary PBS storage in batch mode:**
+```bash
+./pve-restore.sh -p pbs02-storage -s ceph-vm -b
 ```
 
 ## License
